@@ -193,11 +193,16 @@ npm run build
 
 ## Screenshots & Demo
 
-> Add 3–4 screenshots under `docs/screenshots/` and link them here before final submission:
-> - `docs/screenshots/buckets-dashboard.png` — Buckets dashboard & KPIs
-> - `docs/screenshots/event-inspector.png` — Event inspector & JSON payload view
-> - `docs/screenshots/replay-logs.png` — Replay logs & latency metrics
-> - Demo Video Link: `[Add Loom / YouTube unlisted link here]`
+### Buckets Dashboard
+![HookTrace Buckets Dashboard](docs/screenshots/buckets-dashboard.png)
+
+### Event Inspector & Replay
+![HookTrace Event Inspector](docs/screenshots/event-inspector.png)
+
+### Replay Logs & Latency Metrics
+![HookTrace Replay Logs](docs/screenshots/replay-logs.png)
+
+- **Demo Video Link:** `[Add Loom / YouTube unlisted link here]`
 
 ---
 
