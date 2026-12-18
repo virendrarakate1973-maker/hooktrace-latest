@@ -36,7 +36,11 @@ describe('validateReplayUrl', () => {
       'http://169.254.169.254/latest/meta-data/',
       'http://metadata.google.internal/computeMetadata/v1/',
       'http://[::1]:4000/hook',
+      'http://[0:0:0:0:0:0:0:1]:4000/hook',
       'http://[::ffff:127.0.0.1]/hook',
+      'http://[::ffff:7f00:1]/hook',
+      'http://[::ffff:169.254.169.254]/latest/meta-data/',
+      'http://[::ffff:10.0.0.5]/internal',
     ];
 
     for (const url of blocked) {

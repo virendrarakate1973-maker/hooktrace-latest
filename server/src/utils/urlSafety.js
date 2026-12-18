@@ -29,30 +29,103 @@ function isLoopbackIPv4(ip) {
   return ip.startsWith('127.');
 }
 
-function isPrivateIPv6(ip) {
-  const normalized = ip.toLowerCase();
+function expandIPv6(ip) {
+  const lower = ip.toLowerCase();
+  const doubleColonIndex = lower.indexOf('::');
+  let rawGroups;
 
-  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
-  if (normalized.startsWith('::ffff:')) {
-    const v4Part = normalized.slice(7);
-    if (net.isIPv4(v4Part)) {
-      return isPrivateIPv4(v4Part);
+  if (doubleColonIndex !== -1) {
+    // Multiple '::' segments are invalid IPv6
+    if (lower.indexOf('::', doubleColonIndex + 2) !== -1) return null;
+    const left = lower.slice(0, doubleColonIndex).split(':').filter(Boolean);
+    const right = lower.slice(doubleColonIndex + 2).split(':').filter(Boolean);
+    const missing = 8 - (left.length + right.length);
+    if (missing < 0) return null;
+    rawGroups = [...left, ...Array(missing).fill('0'), ...right];
+  } else {
+    rawGroups = lower.split(':');
+    if (rawGroups.length !== 8) return null;
+  }
+
+  const groups = rawGroups.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return groups.some((g) => Number.isNaN(g)) ? null : groups;
+}
+
+function extractMappedIPv4(ip) {
+  const normalized = ip.toLowerCase();
+  const lastColon = normalized.lastIndexOf(':');
+
+  // Dotted-decimal IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  if (lastColon !== -1) {
+    const tail = normalized.slice(lastColon + 1);
+    if (net.isIPv4(tail)) {
+      const prefix = normalized.slice(0, lastColon);
+      const groups = expandIPv6(`${prefix}:0:0`);
+      if (
+        groups &&
+        groups[0] === 0 &&
+        groups[1] === 0 &&
+        groups[2] === 0 &&
+        groups[3] === 0 &&
+        groups[4] === 0 &&
+        groups[5] === 0xffff
+      ) {
+        return tail;
+      }
+      return null;
     }
   }
 
-  if (normalized === '::' || normalized === '::1') return true;
-  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // unique local fc00::/7
-  if (normalized.startsWith('fe8') || normalized.startsWith('fe9') || normalized.startsWith('fea') || normalized.startsWith('feb')) {
-    return true; // link-local fe80::/10
+  // Hex IPv4-mapped IPv6 (e.g. ::ffff:7f00:1, as canonicalized by WHATWG URL)
+  const groups = expandIPv6(normalized);
+  if (
+    groups &&
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0xffff
+  ) {
+    const hi = groups[6];
+    const lo = groups[7];
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
   }
-  if (normalized.startsWith('ff')) return true; // multicast
+
+  return null;
+}
+
+function isLoopbackIPv6(ip) {
+  const mappedV4 = extractMappedIPv4(ip);
+  if (mappedV4) return isLoopbackIPv4(mappedV4);
+
+  const groups = expandIPv6(ip);
+  if (!groups) return false;
+  return groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+}
+
+function isPrivateIPv6(ip) {
+  const mappedV4 = extractMappedIPv4(ip);
+  if (mappedV4) {
+    return isPrivateIPv4(mappedV4);
+  }
+
+  const groups = expandIPv6(ip);
+  if (!groups) return true; // Fail closed on unexpected IPv6 syntax
+
+  if (groups.every((g) => g === 0)) return true; // ::
+  if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) return true; // ::1
+  if ((groups[0] & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
+  if ((groups[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((groups[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
   return false;
 }
 
 function isLoopbackHost(hostname) {
   const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (normalized === 'localhost' || normalized === '::1') return true;
+  if (normalized === 'localhost') return true;
   if (net.isIPv4(normalized) && isLoopbackIPv4(normalized)) return true;
+  if (net.isIPv6(normalized) && isLoopbackIPv6(normalized)) return true;
   return false;
 }
 
