@@ -1,9 +1,9 @@
-import { Activity, Boxes, History, Webhook } from 'lucide-react';
+import { Boxes, History, Webhook } from 'lucide-react';
 
 export default function Header({ activeView, onNavigate, health }) {
   const isHealthy = health?.status === 'ok';
   const healthLabel = !health
-    ? 'Checking API...'
+    ? 'Checking API…'
     : isHealthy
       ? 'API & MongoDB Ready'
       : 'API Offline';
@@ -11,45 +11,46 @@ export default function Header({ activeView, onNavigate, health }) {
   return (
     <header className="top-header">
       <div className="header-inner">
-        <button
-          type="button"
-          className="brand"
-          onClick={() => onNavigate('buckets')}
-        >
-          <span className="brand-icon">
-            <Webhook size={19} />
-          </span>
-          <span>
-            <span className="brand-title">HookTrace</span>
-            <span className="brand-subtitle">Webhook Inspector &amp; Replay</span>
-          </span>
-        </button>
-
-        <nav className="nav-tabs" aria-label="Primary navigation">
+        <div className="header-left">
           <button
             type="button"
-            className={`nav-tab ${activeView === 'buckets' || activeView === 'inspector' ? 'active' : ''}`}
+            className="brand"
             onClick={() => onNavigate('buckets')}
           >
-            <Boxes size={15} />
-            Buckets
+            <span className="brand-icon">
+              <Webhook size={15} />
+            </span>
+            <span>
+              <span className="brand-title">HookTrace</span>
+              <span className="brand-subtitle">Webhook Workbench</span>
+            </span>
           </button>
-          <button
-            type="button"
-            className={`nav-tab ${activeView === 'replays' ? 'active' : ''}`}
-            onClick={() => onNavigate('replays')}
-          >
-            <History size={15} />
-            Replay Logs
-          </button>
-        </nav>
+
+          <nav className="nav-tabs" aria-label="Primary navigation">
+            <button
+              type="button"
+              className={`nav-tab ${activeView === 'buckets' || activeView === 'inspector' ? 'active' : ''}`}
+              onClick={() => onNavigate('buckets')}
+            >
+              <Boxes size={14} />
+              Buckets
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeView === 'replays' ? 'active' : ''}`}
+              onClick={() => onNavigate('replays')}
+            >
+              <History size={14} />
+              Replay Logs
+            </button>
+          </nav>
+        </div>
 
         <div
           className={`health-pill ${!health ? '' : isHealthy ? 'ok' : 'error'}`}
           title={health?.database ? `Database: ${health.database}` : 'Checking server health'}
         >
           <span className="health-dot" />
-          <Activity size={13} />
           <span>{healthLabel}</span>
         </div>
       </div>

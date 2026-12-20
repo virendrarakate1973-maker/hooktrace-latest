@@ -41,6 +41,11 @@ describe('validateReplayUrl', () => {
       'http://[::ffff:7f00:1]/hook',
       'http://[::ffff:169.254.169.254]/latest/meta-data/',
       'http://[::ffff:10.0.0.5]/internal',
+      'http://[64:ff9b::a00:1]/internal',
+      'http://[64:ff9b::169.254.169.254]/latest/meta-data/',
+      'http://[2002:7f00:0001::]/hook',
+      'http://[::127.0.0.1]/hook',
+      'http://[::a00:1]/internal',
     ];
 
     for (const url of blocked) {

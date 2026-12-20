@@ -51,35 +51,33 @@ function expandIPv6(ip) {
   return groups.some((g) => Number.isNaN(g)) ? null : groups;
 }
 
-function extractMappedIPv4(ip) {
+function groupsToIPv4(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
+function parseIPv6Groups(ip) {
   const normalized = ip.toLowerCase();
   const lastColon = normalized.lastIndexOf(':');
 
-  // Dotted-decimal IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  // Convert dotted-decimal IPv4 suffix (e.g. ::ffff:127.0.0.1) into two 16-bit groups
   if (lastColon !== -1) {
     const tail = normalized.slice(lastColon + 1);
     if (net.isIPv4(tail)) {
+      const octets = tail.split('.').map(Number);
+      const hi = ((octets[0] << 8) | octets[1]).toString(16);
+      const lo = ((octets[2] << 8) | octets[3]).toString(16);
       const prefix = normalized.slice(0, lastColon);
-      const groups = expandIPv6(`${prefix}:0:0`);
-      if (
-        groups &&
-        groups[0] === 0 &&
-        groups[1] === 0 &&
-        groups[2] === 0 &&
-        groups[3] === 0 &&
-        groups[4] === 0 &&
-        groups[5] === 0xffff
-      ) {
-        return tail;
-      }
-      return null;
+      return expandIPv6(`${prefix}:${hi}:${lo}`);
     }
   }
 
-  // Hex IPv4-mapped IPv6 (e.g. ::ffff:7f00:1, as canonicalized by WHATWG URL)
-  const groups = expandIPv6(normalized);
+  return expandIPv6(normalized);
+}
+
+function extractMappedIPv4(groups) {
+  if (!groups) return null;
+  // IPv4-mapped IPv6: ::ffff:0:0/96
   if (
-    groups &&
     groups[0] === 0 &&
     groups[1] === 0 &&
     groups[2] === 0 &&
@@ -87,31 +85,62 @@ function extractMappedIPv4(ip) {
     groups[4] === 0 &&
     groups[5] === 0xffff
   ) {
-    const hi = groups[6];
-    const lo = groups[7];
-    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    return groupsToIPv4(groups[6], groups[7]);
+  }
+  return null;
+}
+
+function extractTransitionIPv4(groups) {
+  if (!groups) return null;
+
+  // NAT64 well-known prefix: 64:ff9b::/96
+  if (
+    groups[0] === 0x0064 &&
+    groups[1] === 0xff9b &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0
+  ) {
+    return groupsToIPv4(groups[6], groups[7]);
+  }
+
+  // 6to4 prefix: 2002::/16 (embeds IPv4 in groups 1 and 2)
+  if (groups[0] === 0x2002) {
+    return groupsToIPv4(groups[1], groups[2]);
+  }
+
+  // Deprecated IPv4-compatible IPv6: ::/96 (excluding :: and ::1 handled separately)
+  if (groups.slice(0, 6).every((g) => g === 0)) {
+    const isUnspecified = groups[6] === 0 && groups[7] === 0;
+    const isLoopback = groups[6] === 0 && groups[7] === 1;
+    if (!isUnspecified && !isLoopback) {
+      return groupsToIPv4(groups[6], groups[7]);
+    }
   }
 
   return null;
 }
 
 function isLoopbackIPv6(ip) {
-  const mappedV4 = extractMappedIPv4(ip);
+  const groups = parseIPv6Groups(ip);
+  if (!groups) return false;
+
+  const mappedV4 = extractMappedIPv4(groups);
   if (mappedV4) return isLoopbackIPv4(mappedV4);
 
-  const groups = expandIPv6(ip);
-  if (!groups) return false;
   return groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
 }
 
 function isPrivateIPv6(ip) {
-  const mappedV4 = extractMappedIPv4(ip);
-  if (mappedV4) {
-    return isPrivateIPv4(mappedV4);
-  }
-
-  const groups = expandIPv6(ip);
+  const groups = parseIPv6Groups(ip);
   if (!groups) return true; // Fail closed on unexpected IPv6 syntax
+
+  const mappedV4 = extractMappedIPv4(groups);
+  if (mappedV4) return isPrivateIPv4(mappedV4);
+
+  const transitionV4 = extractTransitionIPv4(groups);
+  if (transitionV4 && isPrivateIPv4(transitionV4)) return true;
 
   if (groups.every((g) => g === 0)) return true; // ::
   if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) return true; // ::1

@@ -105,7 +105,7 @@ hooktrace/
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/<your-username>/hooktrace.git
+git clone https://github.com/virendrarakate1973-maker/hooktrace.git
 cd hooktrace
 ```
 
@@ -208,10 +208,19 @@ npm run build
 
 ## AI Development Experience (Code0)
 
-> Fill this section using your **real** Code0 VS Code Extension (`frigga.code0`) sessions recorded in [`docs/code0-log.md`](docs/code0-log.md).
+HookTrace was reviewed and improved using the **Code0 VS Code Extension** (`frigga.code0`, powered by GitHub Copilot CLI `1.0.129`). Full prompts, findings, and verification notes are recorded in [`docs/code0-log.md`](docs/code0-log.md).
 
-Document **3–5 specific tasks** covering:
-1. **Task / Prompt**
-2. **How Code0 helped**
-3. **What I independently verified & changed**
-4. **Final outcome**
+1. **SSRF Security Audit (`server/src/utils/urlSafety.js` & `urlSafety.test.js`)**
+   - **How Code0 helped:** Flagged DNS rebinding (hostname-only syntax validation) as high risk and IPv6 transition prefixes (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, IPv4-compatible `::/96`) as medium risk, while verifying `redirect: 'manual'` blocks automatic redirect bypasses.
+   - **Independent verification & change:** Refactored `urlSafety.js` to classify NAT64, 6to4, and IPv4-compatible IPv6 transition addresses against private IPv4 ranges, kept `allowLocal` restricted to literal loopbacks, and added 5 new regression test cases in `urlSafety.test.js`. Documented DNS rebinding as a known limitation.
+   - **Outcome:** Strengthened SSRF guard with all unit and integration tests passing.
+
+2. **MongoDB Aggregations, Indexes & TTL Review (`bucketController.js`, `WebhookEvent.js`, `ReplayAttempt.js`)**
+   - **How Code0 helped:** Confirmed `listBuckets` avoids N+1 queries (1 bucket query + 2 parallel `$match`/`$group` aggregations joined via `Map`), mapped each query against compound indexes, and verified both 7-day TTL indexes (`receivedAt` / `replayedAt`).
+   - **Independent verification & change:** Verified aggregated counts and average latency live against **MongoDB Atlas** (`4` buckets, `5` events, `6` replays) and confirmed the `{ count: -1 }` sort runs post-`$group`.
+   - **Outcome:** Confirmed scalable query and retention design with no unnecessary indexes added.
+
+3. **React Inspector Fetch Lifecycle & Replay UX (`client/src/components/BucketInspector.jsx`)**
+   - **How Code0 helped:** Caught potential stale out-of-order responses in `loadEvents` / `loadEventDetail`, recommended optimistic replay list updates, and suggested locking the replay URL input while a request is in flight.
+   - **Independent verification & change:** Added `eventsReqRef` and `detailReqRef` request sequence guards, updated `handleReplay` to prepend the returned attempt immediately into `selectedEvent.replays` (capped at 20), and disabled the replay URL input while `replaying` is true. Verified with `vite build`.
+   - **Outcome:** Eliminated filter/selection race conditions and delivered instant replay feedback.

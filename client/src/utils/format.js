@@ -54,3 +54,44 @@ export function getMethodClass(method = 'GET') {
   if (upper === 'DELETE') return 'badge-method delete';
   return 'badge-method other';
 }
+
+const SKIP_CURL_HEADERS = new Set(['host', 'content-length', 'connection', 'accept-encoding']);
+
+function escapeSingleQuotes(value) {
+  return String(value).replace(/'/g, "'\\''");
+}
+
+export function buildEventCurl(event, baseCaptureUrl) {
+  if (!event) {
+    return `curl -X POST "${baseCaptureUrl}" -H "Content-Type: application/json" -d '{"event":"demo","ok":true}'`;
+  }
+
+  const url = `${baseCaptureUrl}${event.path || ''}`;
+  const queryEntries = Object.entries(event.query || {});
+  const qs =
+    queryEntries.length > 0
+      ? `?${queryEntries.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')}`
+      : '';
+
+  const parts = [`curl -X ${event.method || 'POST'} "${url}${qs}"`];
+
+  for (const [key, value] of Object.entries(event.headers || {})) {
+    const lower = key.toLowerCase();
+    if (SKIP_CURL_HEADERS.has(lower) || value === '[REDACTED]') continue;
+    parts.push(`-H '${escapeSingleQuotes(`${key}: ${value}`)}'`);
+  }
+
+  if (event.method !== 'GET' && event.method !== 'HEAD') {
+    const body = event.rawBody || (event.body != null ? JSON.stringify(event.body) : '');
+    if (body) {
+      parts.push(`-d '${escapeSingleQuotes(body)}'`);
+    }
+  }
+
+  return parts.join(' \\\n  ');
+}
+
+export function formatSuccessRate(succeeded = 0, total = 0) {
+  if (!total) return '—';
+  return `${Math.round((succeeded / total) * 100)}%`;
+}
